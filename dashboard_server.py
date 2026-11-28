@@ -52,6 +52,54 @@ TODO_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "todo.txt")
 TODO_TITLE = "备忘"
 TODO_MAX_LINES = 4
 
+# 每日一句：按日期自动轮换（一天一句，跨天自动换新，无需手动更新）
+QUOTES = [
+    "慢慢来，谁还没有个笨拙的开始",
+    "今天也是值得期待的一天",
+    "生活明朗，万物可爱",
+    "人间值得，你更值得",
+    "所有美好都会如约而至",
+    "成为自己的光，不必借谁的光",
+    "星星不问赶路人，时光不负有心人",
+    "愿你眼里有光，心中有爱",
+    "温暖地活着，遇见美好",
+    "平凡的日子也在闪闪发光",
+    "想要的，岁月都会给你",
+    "开心最重要啦",
+    "生活总会在不经意间给你惊喜",
+    "保持热爱，奔赴山海",
+    "此时此刻的小确幸，正在发生",
+    "风和日丽，你也一样",
+    "所有的美好都在路上",
+    "一切都会过去，一切都会好起来",
+    "愿你被这个世界温柔以待",
+    "今天也是好好生活的一天",
+    "人生很长，不必慌张",
+    "太阳总会发光，你也一样",
+    "保持好奇，保持善良",
+    "每一天都是崭新的开始",
+    "好心情，从看到这句话开始",
+    "善待自己，是好运的开头",
+    "世界很大，要好好生活",
+    "愿你的日子都闪闪发光",
+    "小小的进步，也值得庆祝",
+    "慢慢来，比较快",
+    "先把心情变好，再解决问题",
+    "今天的你，已经做得很好了",
+    "别急，花开需要时间",
+    "愿你所有的努力都不被辜负",
+    "生活有点甜，别忘了尝",
+    "把日子过成自己喜欢的样子",
+    "每天进步一点点，就很了不起",
+    "疲惫的时候，允许自己休息",
+    "笑一笑，运气不会太差",
+    "认真生活的人，运气都不差",
+]
+
+def quote_of_day(day):
+    """按一年中的第几天轮换，365 天内不重复"""
+    return QUOTES[(day.timetuple().tm_yday - 1) % len(QUOTES)]
+
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview")
 
 # ============================ 画布与配色 ============================
@@ -268,8 +316,7 @@ def wttr_icon_class(code):
 # ============================ 农历/节日 ============================
 LUNAR_FESTIVALS = {(1, 1): "春节", (1, 15): "元宵节", (5, 5): "端午节",
                    (7, 7): "七夕", (8, 15): "中秋节", (9, 9): "重阳节"}
-SOLAR_FESTIVALS = {(1, 1): "元旦", (5, 1): "劳动节", (10, 1): "国庆节",
-                   (12, 25): "圣诞节"}
+SOLAR_FESTIVALS = {(1, 1): "元旦", (5, 1): "劳动节", (10, 1): "国庆节"}
 
 
 def lunar_of(d):
@@ -280,6 +327,8 @@ def festival_of(d):
     lu = lunar_of(d)
     if (lu.lunarMonth, lu.lunarDay) in LUNAR_FESTIVALS:
         return LUNAR_FESTIVALS[(lu.lunarMonth, lu.lunarDay)]
+    if lu.todaySolarTerms == "清明":
+        return "清明节"
     nxt = d + datetime.timedelta(days=1)
     lu_n = lunar_of(nxt)
     if lu_n.lunarMonth == 1 and lu_n.lunarDay == 1:
@@ -294,6 +343,43 @@ def next_festival(today):
         if name:
             return name, i
     return None, None
+
+
+# 发工资日（每月几号发工资；设为 0 关闭该提醒，也可用环境变量 PAYDAY 覆盖）
+PAYDAY = int(os.environ.get("PAYDAY", "10"))
+
+
+def weekend_days(d):
+    """距下一个周六的天数；周六/周日当天返回 0"""
+    return 0 if d.weekday() >= 5 else 5 - d.weekday()
+
+
+def payday_days(d):
+    """距最近一个发工资日的天数；当天返回 0；未配置发工资日返回 None"""
+    if PAYDAY <= 0:
+        return None
+    if d.day == PAYDAY:
+        return 0
+    if d.day < PAYDAY:
+        return PAYDAY - d.day
+    ny, nm = (d.year + 1, 1) if d.month == 12 else (d.year, d.month + 1)
+    last = pycal.monthrange(ny, nm)[1]
+    nxt = datetime.date(ny, nm, min(PAYDAY, last))
+    return (nxt - d).days
+
+
+def countdown_chip(d):
+    """倒计时提醒的优先级：发工资当天 > 中国节日(≤30天) > 发工资(≤10天) > 周末"""
+    p = payday_days(d)
+    if p == 0:
+        return "今天发工资！"
+    name, days = next_festival(d)
+    if days is not None and days <= 30:
+        return f"距 {name} 还有 {days} 天"
+    if p is not None and p <= 10:
+        return f"距发工资还有 {p} 天"
+    w = weekend_days(d)
+    return "今天是周末，好好休息" if w == 0 else f"距周末还有 {w} 天"
 
 
 # ============================ 图标绘制 ============================
@@ -437,7 +523,6 @@ def render(today=None, offline=False):
     if term == "无":
         term = None
     fest_today = festival_of(today)
-    fest_name, fest_days = next_festival(today)
 
     img = Image.new("L", (W, H), WHITE)
     d = ImageDraw.Draw(img)
@@ -473,12 +558,11 @@ def render(today=None, offline=False):
 
     y += 62
     ch = 44
-    if fest_name and fest_days is not None:
-        chip = f"距 {fest_name} 还有 {fest_days} 天"
-        box = d.textbbox((0, 0), chip, font=F_SUB)
-        cw, ch = box[2] - box[0] + 44, box[3] - box[1] + 24
-        d.rounded_rectangle([LX, y, LX + cw, y + ch], radius=10, fill=BLACK)
-        d.text((LX + 22, y + 7), chip, font=F_SUB, fill=WHITE)
+    chip = countdown_chip(today)
+    box = d.textbbox((0, 0), chip, font=F_SUB)
+    cw, ch = box[2] - box[0] + 44, box[3] - box[1] + 24
+    d.rounded_rectangle([LX, y, LX + cw, y + ch], radius=10, fill=BLACK)
+    d.text((LX + 22, y + 7), chip, font=F_SUB, fill=WHITE)
 
     grid_bottom = draw_month_calendar(d, today, LX, y + ch + 26, LW)
 
@@ -523,19 +607,28 @@ def render(today=None, offline=False):
                 pop_str = f"降水 {day_info['pop']}%"
                 box = d.textbbox((0, 0), pop_str, font=F_TINY)
                 d.text((RX + RW - 6 - (box[2] - box[0]), y + 6), pop_str, font=F_TINY, fill=GRAY)
-                y += 54
+                y += 50
         else:
             d.text((RX + 4, y), "（检查电脑联网情况）", font=F_BODY, fill=GRAY)
-            y += 54
+            y += 50
+
+    # 每日一句：一天一句，按日期自动轮换
+    y += 4
+    d.line([RX + 4, y, W - MARGIN - 8, y], fill=LIGHT_GRAY, width=2)
+    y += 10
+    d.text((RX + 4, y), "每日一句", font=F_SMALL, fill=GRAY)
+    y += 30
+    d.text((RX + 4, y), "❝ " + quote_of_day(today)[:15], font=F_BODY, fill=BLACK)
+    y += 34
 
     # 分隔线 + 备忘
     y += 6
     d.line([RX + 4, y, W - MARGIN - 8, y], fill=LIGHT_GRAY, width=2)
     y += 12
     d.text((RX + 4, y), TODO_TITLE, font=F_SECTION, fill=DARK)
-    y += 38
+    y += 34
     avail = H - 56 - y
-    max_lines = max(1, min(TODO_MAX_LINES, avail // 32))
+    max_lines = max(1, min(TODO_MAX_LINES, avail // 30))
     try:
         with open(TODO_FILE, "r", encoding="utf-8") as f:
             lines = [l.strip() for l in f if l.strip()][:max_lines]
@@ -543,8 +636,8 @@ def render(today=None, offline=False):
         lines = []
     for line in lines:
         d.ellipse([RX + 10, y + 11, RX + 16, y + 17], fill=BLACK)
-        d.text((RX + 26, y), line[:22], font=F_BODY, fill=BLACK)
-        y += 32
+        d.text((RX + 26, y), line[:16], font=F_BODY, fill=BLACK)
+        y += 30
 
     return img
 
