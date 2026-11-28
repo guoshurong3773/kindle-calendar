@@ -35,6 +35,11 @@ from PIL import Image, ImageDraw, ImageFont
 # ============================== 配置区 ==============================
 
 # 支持用环境变量覆盖（GitHub Actions 云端渲染时在 workflow 里配置，无需改代码）
+def beijing_now():
+    """统一取北京时间（UTC+8）。云端 Actions 服务器时区是 UTC，
+    直接用本地时间会导致"更新于"差 8 小时、凌晨 0-8 点日期/农历错一天。"""
+    return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
+
 CITY_NAME = os.environ.get("CITY_NAME", "北京")
 LATITUDE = float(os.environ.get("LATITUDE", "39.9042"))
 LONGITUDE = float(os.environ.get("LONGITUDE", "116.4074"))
@@ -183,7 +188,7 @@ def _fetch_wttr():
     except requests.exceptions.SSLError:
         data = requests.get(url, timeout=20, verify=False).json()
     cur = data["current_condition"][0]
-    today = datetime.date.today()
+    today = beijing_now().date()
     fallback_desc = "多云"
     days = []
     for wd in data["weather"]:
@@ -413,8 +418,8 @@ def draw_month_calendar(d, today, x0, y0, width):
 def render(today=None, offline=False):
     """offline=True 时跳过天气和更新时间（用于预生成离线日历包）"""
     if today is None:
-        today = datetime.date.today()
-    now = datetime.datetime.now()
+        today = beijing_now().date()
+    now = beijing_now()
 
     weather = None
     if not offline:
