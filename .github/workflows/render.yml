@@ -2,11 +2,11 @@ name: render-dashboard
 
 on:
   schedule:
-    - cron: "*/15 * * * *"     # 每 15 分钟渲染一次（GitHub 高峰期可能延迟，属正常）
-  workflow_dispatch: {}        # 允许手动触发
+    - cron: "3,18,33,48 * * * *"  # 每 15 分钟一次，错开整点高峰（GitHub 整点定时容易延迟/跳过）
+  workflow_dispatch: {}        # 允许手动触发（网页上点 Run workflow 立即测试）
 
 permissions:
-  contents: write
+  contents: write              # 允许机器人提交渲染结果
 
 concurrency:
   group: render
@@ -36,11 +36,12 @@ jobs:
 
       - name: 渲染看板图
         env:
-          # ↓↓↓ 改成你的城市和坐标
+          # ↓↓↓ 改成你的城市和坐标（经纬度可在地图软件右键复制）
           CITY_NAME: "北京"
           LATITUDE: "39.9042"
           LONGITUDE: "116.4074"
-          # ↓↓↓ 填入 gist 的 raw 地址后，备忘改为云端同步（见《备忘输入指南.md》）
+          # ↓↓↓ 填入 gist 的 raw 地址后，备忘改为云端同步（手机/电脑随处改），
+          # 设置方法见项目里的《备忘输入指南.md》；留空则使用仓库里的 todo.txt
           GIST_URL: ""
         run: python dashboard_server.py --once
 
