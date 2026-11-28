@@ -1,30 +1,47 @@
 name: render-dashboard
+
 on:
   schedule:
-    - cron: "*/30 * * * *"
-  workflow_dispatch: {}
+    - cron: "*/30 * * * *"     # 每 30 分钟渲染一次
+  workflow_dispatch: {}        # 允许手动触发
+
 permissions:
   contents: write
+
 concurrency:
   group: render
   cancel-in-progress: true
+
 jobs:
   render:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: 安装中文字体（云端 Ubuntu 默认无中文字体，不装会全变方框）
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
+          REG=/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
+          BOLD=/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc
+          [ -f "$BOLD" ] || sudo cp "$REG" "$BOLD"
+          ls -l "$REG" "$BOLD"
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
       - name: 安装依赖
         run: pip install pillow requests cnlunar
+
       - name: 渲染看板图
         env:
           CITY_NAME: "北京"
           LATITUDE: "39.9042"
           LONGITUDE: "116.4074"
         run: python dashboard_server.py --once
-      - name: 提交渲染结果
+
+      - name: 提交渲染结果（内容有变化才提交）
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
