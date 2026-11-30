@@ -53,7 +53,7 @@ jobs:
           git diff --cached --quiet || git commit -m "render $(date -u +%FT%TZ)"
           git push
       
-        - name: 清 CDN 缓存（让 Kindle 立刻拿到最新图）
+      - name: 清 CDN 缓存（让 Kindle 立刻拿到最新图）
         run: |
           curl -sS "https://purge.jsdelivr.net/gh/${{ github.repository }}@main/preview/dashboard_kindle.png" || true
           echo "CDN cache purged"
